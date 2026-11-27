@@ -23,5 +23,8 @@ typeset -gx ZFLEX_STORAGE="${ZFLEX_STORAGE:-$ZFLEX_HOME/storage/}"
 # Add functions directory to $fpath
 fpath+=("$ZFLEX_HOME/functions")
 
+zstyle ':zflex:tags' as plugin
+zstyle ':zflex:tags' from 'github.com'
+
 # Autoload functions from functions directory
 autoload -Uz zflex _zflex_source
