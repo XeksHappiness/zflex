@@ -1,7 +1,8 @@
 # Main function of zflex
 function zflex {
-	local arg tag_as tag_from tag_from_dir tag_commit
+	local arg tag_as tag_from tag_commit
 	local clone_args=(-q --depth=1 --recursive --shallow-submodules)
+	typeset -g ZFLEX_REPOS
 
 	# Parse through tags, repos and their acceptable values and return 1 if anything is wrong
 	for arg in "$@"; do
@@ -18,12 +19,9 @@ function zflex {
 						# Tag to choose if repo is used as zsh plugin, local package or etc
 					as*)
 						case "${arg#as?}" in
-							plugin|package)
+								# If given value is allowed then set $tag_as to it
+							plugin|package|addon)
 								tag_as="${arg#as?}"
-								;;
-							*)
-								print -Pu2 "%F{005}Zflex: %F{001}Invalid value: $arg%f"
-								return 1
 								;;
 						esac
 						;;
@@ -31,28 +29,21 @@ function zflex {
 						# Tag to choose from which remote to clone repo
 					from*)
 						case "${arg#from?}" in
-							github|gitlab|bitbucked)
-								tag_from_dir="${arg#from?}"
-								tag_from="$tag_from_dir.com"
-								;;
-							codeberg)
-								tag_from_dir="${arg#from?}"
-								tag_from="$tag_from_dir.org"
-								;;
-							*)
-								print -Pu2 "%F{005}Zflex: %F{001}Invalid value: $arg%f"
-								return 1
+								# If given value is allowed then set $tag_from to it
+							'github.com'|'gitlab.com'|'bitbucket.com'|'codeberg.org')
+								tag_from="${arg#from?}"
 								;;
 						esac
 						;;
 
 						# Tag to pin repo to a specific commit by its commit sha
+						# TODO: Improve this tag and make it to check commitsha
 					commit*)
 						tag_commit="${arg#commit?}"
 						clone_args+=(--no-checkout)
 						;;
 					*)
-						print -Pu2 "%F{005}Zflex: %F{001}Unknown tag: $arg%f"
+						print -Pu2 "%F{005}Zflex: %F{001}Unknown tag $arg%f"
 						return 1
 						;;
 				esac
@@ -60,40 +51,34 @@ function zflex {
 		esac
 	done
 
-	# TODO: Switch to ztyle instead of this mess later
-	# Set $tag_as to $ZFLEX_DEFAULT_AS or "plugin" by default if "as=" tag wasn't used by user
-	if [[ -n "$tag_as" ]] && [[ -n $ZFLEX_DEFAULT_AS ]]; then
-		tag_as="$ZFLEX_DEFAULT_AS"
-	else
-		tag_as='plugin'
-	fi
+	# Check if repos were given
+	(( ${#ZFLEX_REPOS} )) || {
+		print -Pu2 "%F{005}Zflex: %F{001}No repos given%f"
+		return 1
+	}
 
-	# Set $tag_from to $ZFLEX_DEFAULT_FROM or "github" by default if "from=" tag wasn't used by user
-	if [[ -n "$tag_from" ]] && [[ -n $ZFLEX_DEFAULT_FROM ]]; then
-		tag_from="$ZFLEX_DEFAULT_FROM"
-	else
-		tag_from='github.com'
-	fi
+	# Set variables to their default values if tags weren't used
+	[[ -n $tag_as ]] || zstyle -s ':zflex:tags' as tag_as || tag_as='plugin'
+	[[ -n $tag_from ]] || zstyle -s ':zflex:tags' from tag_from || tag_from='github.com'
 
 	# Check first argument for subcommands and run corresponding
-	# script or function accordingly
+	# script or function accordingly, or parse through repos and tags
 	case "$1" in
 		update)
 			shift
 			$ZFLEX_HOME/scripts/update "$@"
 			$ZFLEX_HOME/scripts/optimize
+			return
 			;;
 		source)
 			$ZFLEX_HOME/scripts/optimize
 			_zflex_source "$tag_as" "$tag_from" "$ZFLEX_REPOS[@]"
+			return
 			;;
-		*/*)
+		clone)
+			# Run the clone script the get repos in storage
 			$ZFLEX_HOME/scripts/clone "$tag_as" "$tag_from" "$tag_commit" "$ZFLEX_REPOS[@]"
 			$ZFLEX_HOME/scripts/optimize
-			;;
-		*)
-			print -Pu2 "%F{005}Zflex: %F{001}Unknown subcommand: $1%f"
-			return 1
 			;;
 	esac
 }
